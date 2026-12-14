@@ -22,6 +22,11 @@ describe('clsnx', () => {
     it('should handle strings with multiple spaces', () => {
       expect(clsnx('foo  bar   baz')).toBe('foo bar baz')
     })
+
+    it('normalizes whitespace and deduplicates whole tokens only', () => {
+      expect(clsnx(' \tbtn\nbtn-lg\r', ['btn\u00a0lg', '\u2003'], 'lg btn'))
+        .toBe('btn btn-lg lg')
+    })
   })
 
   describe('boolean inputs', () => {
@@ -53,6 +58,24 @@ describe('clsnx', () => {
 
     it('should handle object with falsy values', () => {
       expect(clsnx({ foo: null, bar: undefined, baz: 0 })).toBe('')
+    })
+
+    it('uses only own enumerable keys and handles prototype names as classes', () => {
+      const flags = Object.create({ inherited: true })
+      Object.defineProperty(flags, 'hidden', { value: true })
+      flags.constructor = true
+      flags.hasOwnProperty = true
+      expect(clsnx(flags, { ['__proto__']: true }, 'constructor toString'))
+        .toBe('constructor hasOwnProperty __proto__ toString')
+    })
+
+    it('keeps object keys and string values literal across repeated calls', () => {
+      for (let i = 0; i < 3; i++) {
+        expect(clsnx('a  b', 'a')).toBe('a b')
+        expect(clsnx({ 'a  b': true }, 'a')).toBe('a  b a')
+        expect(clsnx({ style: 'a  b' }, 'a')).toBe('a  b a')
+        expect(clsnx({ style: '', '': true }, 'a')).toBe(' a')
+      }
     })
   })
 
@@ -124,6 +147,63 @@ describe('clsnx', () => {
         { foo: true, bar: true },
         ['foo', 'baz']
       )).toBe('foo bar baz')
+    })
+
+    it('preserves order when a large list repeats earlier names', () => {
+      const names = Array.from({ length: 200 }, (_, i) => `item-${i}`)
+      expect(clsnx(names, names, { 'item-1': true }, 'end end'))
+        .toBe([...names, 'end'].join(' '))
+      expect(clsnx(names.join(' '), names)).toBe(names.join(' '))
+      expect(clsnx(names.slice(0, 3))).toBe('item-0 item-1 item-2')
+    })
+  })
+
+  describe('repeated calls', () => {
+    it('returns only the matching prefix and still normalizes a single string', () => {
+      expect(clsnx('a a', 'b')).toBe('a b')
+      expect(clsnx('a a')).toBe('a')
+      expect(clsnx({ label: 'a a' })).toBe('a a')
+      expect(clsnx('a a')).toBe('a')
+    })
+
+    it('isolates long inputs from later calls with the same prefix', () => {
+      const long = 'x'.repeat(300)
+      expect(clsnx('base', long, 'extra', long)).toBe(`base ${long} extra`)
+      expect(clsnx('base', long, 'other')).toBe(`base ${long} other`)
+      expect(clsnx('base')).toBe('base')
+    })
+
+    it('reads changed flags, nested strings and arrays on every call', () => {
+      const props = { active: true, icon: { style: 'small' } }
+      const classes = ['base', props, ['extra']]
+      expect(clsnx(classes)).toBe('base active small extra')
+      props.active = false
+      props.icon.style = 'large'
+      classes.pop()
+      expect(clsnx(classes)).toBe('base large')
+      expect(clsnx('base', 'active', 'small', 'extra')).toBe('base active small extra')
+    })
+
+    it('isolates nested calls and reads getters once', () => {
+      let reads = 0
+      const props = {
+        get nested() {
+          reads++
+          return clsnx('prefix', 'inner')
+        }
+      }
+      expect(clsnx('prefix', props, 'end')).toBe('prefix prefix inner end')
+      expect(clsnx('prefix', props, 'outer')).toBe('prefix prefix inner outer')
+      expect(reads).toBe(2)
+    })
+
+    it('keeps unrelated results independent across many different prefixes', () => {
+      for (let i = 0; i < 700; i++) {
+        const name = `state-${i}`
+        expect(clsnx('button', name, [name, 'start'])).toBe(`button ${name} start`)
+        expect(clsnx('button', name, [name, 'end'])).toBe(`button ${name} end`)
+      }
+      expect(clsnx('button', 'state-0', 'button')).toBe('button state-0')
     })
   })
 

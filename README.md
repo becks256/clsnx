@@ -3,206 +3,108 @@
 [![npm version](https://img.shields.io/npm/v/@becks256/clsnx.svg)](https://www.npmjs.com/package/@becks256/clsnx)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue.svg)](https://www.typescriptlang.org/)
-[![Bundle Size](https://img.shields.io/badge/Bundle%20Size-537B%20gzipped-brightgreen.svg)](https://github.com/becks256/clsnx)
 
-**Ultra-lightweight (537B gzipped) CSS class utility with built-in deduplication.**
+Build a CSS class string from conditional values and remove duplicates in first-seen order. `clsnx` includes TypeScript definitions and has no runtime dependencies.
 
-clsnx provides the same intuitive API as the popular `classnames` library, but with **smart duplicate removal** built-in, **superior memory efficiency**, and a **19% smaller bundle size** - solving real-world pain points without sacrificing performance.
+```js
+import clsnx from '@becks256/clsnx';
 
-## 🚀 Key Features
+clsnx('btn btn-primary', { active: true, disabled: false }, ['btn', 'rounded']);
+// => 'btn btn-primary active rounded'
+```
 
-- ✅ **Identical API** to `classnames` - drop-in replacement
-- ✅ **Ultra-lightweight** - only 537B gzipped (19% smaller than classnames)
-- ✅ **Built-in deduplication** - no duplicate classes in output
-- ✅ **Memory efficient** - superior memory performance vs alternatives
-- ✅ **TypeScript first** - full type safety with intelligent type guards
-- ✅ **Zero dependencies** - lightweight and secure
-- ✅ **Modern ESNext** - optimized for current JavaScript engines
+In the [Node.js benchmarks](#performance), `clsnx` beat `classnames` in **8 of 9 scenarios**, including both tests with changing component styles. Plain `classnames` was faster when nearly every call started with a different class.
 
-## 📦 Installation
+## Installation
 
 ```bash
 npm install @becks256/clsnx
 ```
 
-## 🎯 Quick Start
+## Usage
 
-```javascript
-import clsnx from '@becks256/clsnx';
+`clsnx(...values)` returns a string. You can use either the default import above or the named export shown here.
 
-// Strings
-clsnx('foo', 'bar'); // => 'foo bar'
+```ts
+import { clsnx } from '@becks256/clsnx';
 
-// Objects
-clsnx('foo', { bar: true, duck: false }); // => 'foo bar'
+function buttonClass(loading: boolean, disabled: boolean, extra?: string): string {
+  return clsnx('btn', loading && 'spinner', { disabled: disabled || loading }, extra);
+}
 
-// Arrays
-clsnx('foo', ['bar', { baz: true }]); // => 'foo bar baz'
-
-// Mixed with duplicates (clsnx's specialty!)
-clsnx('btn', 'btn-primary', 'btn', { 'btn-primary': true }); 
-// => 'btn btn-primary' (duplicates removed!)
+buttonClass(true, false, 'btn rounded'); // => 'btn spinner disabled rounded'
+buttonClass(false, false);                // => 'btn'
 ```
 
-## 🆚 Why clsnx over classnames?
+- **Strings** split on whitespace. Each class keeps its first position.
+- **Arrays** can contain any supported value, including nested arrays.
+- **Objects** contribute the key for `true` and the value itself for strings. Nested objects and arrays follow the same rules recursively. A later `false` leaves earlier classes in place.
+- **Numbers, standalone booleans, `null` and `undefined`** are ignored. Calling `clsnx()` returns `''`.
 
-| Feature | classnames | classnames/dedupe | clsnx |
-|---------|------------|-------------------|-------|
-| **API Compatibility** | ✅ | ✅ | ✅ |
-| **Bundle Size (gzipped)** | 662B | 1.17KB | ✅ **537B** |
-| **Deduplication** | ❌ | ✅ | ✅ (built-in) |
-| **Memory Efficiency** | Basic | Basic | ✅ **Superior** |
-| **TypeScript** | Basic | Basic | ✅ **Advanced** |
+Object keys and string values count as single entries, including any spaces. Pass a space-separated list directly or in an array to deduplicate its individual classes.
 
-### The Problem with classnames
-
-```javascript
-// classnames allows duplicates
-classNames('btn', 'btn', 'btn-primary'); 
-// => 'btn btn btn-primary' ❌
-
-// classnames/dedupe fixes it but is much larger (1.17KB vs 537B gzipped)
-classNames('btn', 'btn', 'btn-primary'); 
-// => 'btn btn-primary' ✅ (but 2x larger bundle)
-
-// clsnx gives you the best of both worlds
-clsnx('btn', 'btn', 'btn-primary'); 
-// => 'btn btn-primary' ✅ (smallest bundle!)
+```js
+clsnx('btn', ['btn   active', ['rounded']]); // => 'btn active rounded'
+clsnx('btn', { style: 'btn active' });       // => 'btn btn active'
 ```
 
-## 📊 Performance Benchmarks
+## Switching from `classnames`
 
-> Benchmarks run on Node.js with realistic usage patterns
+These examples show how the same arguments behave with `classnames` 2.5.1 and its optional deduplication entry point.
 
-### Speed Comparison
+| Arguments | `clsnx` | `classnames` | `classnames/dedupe` |
+|---|---|---|---|
+| `'btn', 'btn'` | `'btn'` | `'btn btn'` | `'btn'` |
+| `'btn', { active: true }` | `'btn active'` | `'btn active'` | `'btn active'` |
+| `{ variant: 'primary' }` | `'primary'` | `'variant'` | `'variant'` |
+| `'active', { active: false }` | `'active'` | `'active'` | `''` |
+| `'btn', 42` | `'btn'` | `'btn 42'` | `'42 btn'` |
 
-| Scenario | clsnx | classnames | classnames/dedupe |
-|----------|-------|------------|-------------------|
-| **Simple strings** | 1.97M ops/sec | **14.9M ops/sec** | 2.17M ops/sec |
-| **Mixed types** | 1.96M ops/sec | **7.22M ops/sec** | 2.15M ops/sec |
-| **With duplicates** | **1.33M ops/sec** | 5.80M ops/sec | **1.35M ops/sec** |
-| **Complex nested** | 827K ops/sec | **4.88M ops/sec** | 935K ops/sec |
-| **Heavy duplicates** | **706K ops/sec** | 4.60M ops/sec | 614K ops/sec |
+## Performance
 
-### 🧠 Memory Efficiency
+On the five original benchmarks, `clsnx` delivered **1.60–2.31× the throughput of `classnames`**. It also handled 1.23× as many calls per second with changing button states and 1.77× as many with changing utility classes.
 
-In heavy duplication scenarios (10,000 iterations):
-- **clsnx**: Highly optimized memory usage
-- **classnames**: +5.35 MB 
-- **classnames/dedupe**: +18.02 MB
+Results are in **millions of calls per second** on Node.js 24.0.1 with an AMD Ryzen 9 3900X and `classnames` 2.5.1. Higher is faster. The previous build ([`92f0c8c`](https://github.com/becks256/clsnx/commit/92f0c8c2ecbc72b7d20b7c3c9b4afd9fde21e4b2)) ran separately on the same machine with the same benchmark script.
 
-**clsnx demonstrates superior memory efficiency compared to both classnames variants.**
+| Scenario | Previous clsnx | clsnx | classnames | classnames/dedupe | clsnx / classnames |
+|---|---:|---:|---:|---:|---:|
+| Simple strings | 1.86 | **25.82** | 11.18 | 2.16 | 2.31× |
+| Mixed types | 1.91 | **14.37** | 8.00 | 1.95 | 1.80× |
+| With duplicates | 1.26 | **11.99** | 5.52 | 1.26 | 2.17× |
+| Complex nested | 0.80 | **7.19** | 4.49 | 0.88 | 1.60× |
+| Heavy duplicates | 0.65 | **9.12** | 4.16 | 0.58 | 2.19× |
+| Changing button states | 1.12 | **6.93** | 5.62 | 1.24 | 1.23× |
+| Changing utility lists | 0.96 | **15.06** | 8.50 | 0.90 | 1.77× |
+| Single string | 4.33 | **33.53** | 28.48 | 4.40 | 1.18× |
+| 4,096 distinct triples | 1.88 | 3.22 | **14.17** | 0.49 | 0.23× |
 
-## 📦 Bundle Size Analysis
+### When the cache helps
 
-> Real measurements from automated bundle analysis
+A button might always start with `btn` and `btn-primary` while its loading state changes. `clsnx` can reuse the work of splitting, deduplicating and joining those first two classes. It caches up to 512 such prefixes and reads objects and arrays on every call, so changes to their contents take effect immediately.
 
-| Library | Raw Size | Gzipped | Compression |
-|---------|----------|---------|-------------|
-| **clsnx** | 1.94KB | **537B** | 73.0% |
-| **classnames** | 1.49KB | 662B | 56.7% |
-| **classnames/dedupe** | 2.78KB | 1.17KB | 57.9% |
+When each call starts with a new class, such as a unique row ID, the cache rarely helps. In the 4,096-triple test, plain `classnames` handled about 4.4× as many calls per second. The optimization also increased the gzipped JavaScript size from 537 to **1,163 bytes**, compared with 662 bytes for `classnames` and 1,193 bytes for `classnames/dedupe`. These sizes use the unminified entry files and Node's default gzip settings.
 
-**clsnx advantages:**
-- ✅ **19% smaller** than classnames when gzipped
-- ✅ **55% smaller** than classnames/dedupe when gzipped  
-- ✅ **Better compression ratio** due to modern ES syntax
+### How the benchmarks work
 
-### 🎯 When to Use Each
+The [benchmark script](benchmarks/performance.js) checks each `clsnx` result against `classnames/dedupe` before timing the built package. Plain `classnames` keeps duplicates in the two duplicate scenarios. The first five cases and the single string repeat fixed inputs. The changing cases cycle through 64 button states and 16 utility lists. The last case cycles through 4,096 triples with distinct first classes.
 
-**Use clsnx when:**
-- ✅ You have duplicate class names (common in component libraries)
-- ✅ Memory efficiency matters (mobile, large applications)
-- ✅ You want modern TypeScript support
-- ✅ You prefer built-in deduplication without performance penalties
+Separate checks in headless Chromium 145 and Firefox 146 showed the same wins on the five original cases and both changing-input cases. Plain `classnames` was faster in both browsers on the single string and the 4,096 distinct triples.
 
-**Use classnames when:**
-- ✅ You need maximum raw speed and never have duplicates
-- ✅ You need CSS Modules binding (`classnames/bind`)
-- ✅ You want the most battle-tested solution (17.7k stars, 5M+ dependents)
+## Development
 
-## 🔧 API Reference
-
-clsnx accepts any number of arguments which can be strings, objects, arrays, or falsy values.
-
-### String Arguments
-```javascript
-clsnx('foo', 'bar'); // => 'foo bar'
-clsnx('foo bar', 'baz'); // => 'foo bar baz'
-```
-
-### Object Arguments
-```javascript
-clsnx({ foo: true, bar: false }); // => 'foo'
-clsnx('base', { active: true, disabled: false }); // => 'base active'
-```
-
-### Array Arguments (with nesting)
-```javascript
-clsnx(['foo', 'bar']); // => 'foo bar'
-clsnx('base', ['foo', { bar: true }]); // => 'base foo bar'
-clsnx(['foo', ['bar', ['baz']]]); // => 'foo bar baz'
-```
-
-### Mixed Arguments with Deduplication
-```javascript
-clsnx(
-  'btn btn-primary',
-  { 'btn-large': true, 'btn-primary': true },
-  ['btn', 'active']
-); // => 'btn btn-primary btn-large active'
-```
-
-### Falsy Values (ignored)
-```javascript
-clsnx('foo', null, undefined, false, 0, ''); // => 'foo'
-```
-
-## 🔬 TypeScript Support
-
-clsnx is built with TypeScript and provides excellent type safety:
-
-```typescript
-import clsnx from '@becks256/clsnx';
-
-// Full type checking
-const className = clsnx(
-  'base',
-  { active: boolean },
-  ['utility', { responsive: condition }]
-); // className: string
-```
-
-Advanced type guards ensure runtime safety and optimal performance.
-
-## 🏃 Running Benchmarks
-
-Want to see the performance and bundle size data yourself?
+Use Node.js 24 to reproduce the Node.js comparison. `npm run benchmark` builds the package first and reports throughput for the current checkout and both `classnames` entry points.
 
 ```bash
 git clone https://github.com/becks256/clsnx.git
 cd clsnx
-npm install
-npm run benchmark     # Performance benchmarks
-npm run bundle-size   # Bundle size analysis
+npm ci
+npm run test:run
+npm run benchmark
+npm run bundle-size
 ```
 
-## 🧪 Testing
+Run `npm test` for watch mode. Pull requests are welcome.
 
-```bash
-npm test        # Run tests in watch mode
-npm run test:run    # Run tests once
-npm run test:coverage   # Run with coverage
-```
+## License
 
-## 📝 License
-
-MIT © Dan Becker
-
-## 🤝 Contributing
-
-Contributions are welcome! Please feel free to submit a Pull Request.
-
----
-
-**clsnx**: Because your CSS classes shouldn't have duplicates, and your memory shouldn't either. 🎯
+[MIT](LICENSE) © Dan Becker

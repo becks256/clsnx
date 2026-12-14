@@ -1,7 +1,7 @@
 {
   "name": "@becks256/clsnx",
   "version": "1.1.0",
-  "description": "Ultra-lightweight (537B gzipped) CSS class utility with built-in deduplication - 19% smaller than classnames with superior functionality.",
+  "description": "Fast, zero-dependency CSS class utility with built-in deduplication and TypeScript definitions.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "files": [
@@ -13,6 +13,7 @@
     "test:run": "vitest run",
     "test:watch": "vitest --watch",
     "test:coverage": "vitest --coverage",
+    "prebenchmark": "npm run build",
     "benchmark": "node benchmarks/performance.js",
     "bundle-size": "node benchmarks/bundle-size.js"
   },

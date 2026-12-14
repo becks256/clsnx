@@ -1,165 +1,84 @@
+const assert = require('node:assert/strict');
+const { cpus } = require('node:os');
 const Benchmark = require('benchmark');
 const classNames = require('classnames');
 const classNamesDedupe = require('classnames/dedupe');
-const { clsnx } = require('../src/index.ts');
+const { clsnx } = require('..');
 
-const suite = new Benchmark.Suite();
+const scenarios = [
+  ['Simple strings', [['foo', 'bar', 'baz']]],
+  ['Mixed types', [['foo', { bar: true, qux: false }, ['baz'], null, undefined]]],
+  ['With duplicates', [[
+    'btn', 'btn-primary', 'btn',
+    { 'btn-large': true, 'btn-primary': true },
+    ['btn', 'active']
+  ]]],
+  ['Complex nested', [[
+    'base-class',
+    { 'state-active': true, 'state-disabled': false, 'theme-dark': true },
+    [
+      'utility-class',
+      { 'responsive-sm': true, 'responsive-md': false },
+      ['nested-array', 'deep-nested']
+    ],
+    null, undefined, 'final-class'
+  ]]],
+  ['Heavy duplicates', [[
+    'btn btn-primary',
+    'btn btn-large',
+    { btn: true, 'btn-primary': true, 'btn-large': true },
+    ['btn', 'btn-primary', 'btn-large'],
+    'btn btn-primary btn-large btn-primary',
+    { btn: true }
+  ]]],
+  // Prepare varying inputs outside the timed section for all three libraries.
+  ['Changing button states', Array.from({ length: 64 }, (_, i) => [
+    'button',
+    i & 1 ? 'primary' : 'secondary',
+    { disabled: !!(i & 2), active: !!(i & 4), loading: !!(i & 8) },
+    [i & 16 ? 'small' : 'large', !!(i & 32) && 'rounded']
+  ])],
+  ['Changing utility lists', Array.from({ length: 16 }, (_, i) => [
+    'flex items-center',
+    i & 1 ? 'gap-1 px-2' : 'gap-2 px-4',
+    i & 2 ? 'text-sm' : 'text-lg',
+    { 'font-bold': !!(i & 4), underline: !!(i & 8) }
+  ])],
+  ['Single string', [['button']]],
+  ['4,096 distinct triples', Array.from({ length: 4096 }, (_, i) => [
+    `row-${i}`, `item-${i * 3}`, `state-${i % 8}`
+  ])]
+];
 
-// Test scenarios
-const scenarios = {
-  // Simple string concatenation
-  simple: {
-    name: 'Simple strings',
-    args: ['foo', 'bar', 'baz']
-  },
-  
-  // Mixed types without duplicates
-  mixed: {
-    name: 'Mixed types (no duplicates)',
-    args: ['foo', { bar: true, qux: false }, ['baz'], null, undefined]
-  },
-  
-  // Scenario with duplicates (common real-world case)
-  duplicates: {
-    name: 'With duplicates',
-    args: ['btn', 'btn-primary', 'btn', { 'btn-large': true, 'btn-primary': true }, ['btn', 'active']]
-  },
-  
-  // Complex nested structure
-  complex: {
-    name: 'Complex nested',
-    args: [
-      'base-class',
-      {
-        'state-active': true,
-        'state-disabled': false,
-        'theme-dark': true
-      },
-      [
-        'utility-class',
-        {
-          'responsive-sm': true,
-          'responsive-md': false
-        },
-        ['nested-array', 'deep-nested']
-      ],
-      null,
-      undefined,
-      'final-class'
-    ]
-  },
+console.log(`Node ${process.version}, ${cpus()[0].model}, classnames ${require('classnames/package.json').version}`);
+let checksum = 0;
 
-  // Heavy duplication scenario
-  heavyDuplicates: {
-    name: 'Heavy duplicates',
-    args: [
-      'btn btn-primary',
-      'btn btn-large',
-      { btn: true, 'btn-primary': true, 'btn-large': true },
-      ['btn', 'btn-primary', 'btn-large'],
-      'btn btn-primary btn-large btn-primary',
-      { btn: true }
-    ]
-  }
-};
-
-console.log('🚀 Performance Benchmark: clsnx vs classnames\n');
-
-// Run benchmarks for each scenario
-Object.entries(scenarios).forEach(([key, scenario]) => {
-  console.log(`📊 Testing: ${scenario.name}`);
-  console.log(`   Input: ${JSON.stringify(scenario.args)}`);
-  
-  // Test output consistency first
-  const clsnxResult = clsnx(...scenario.args);
-  const classNamesResult = classNames(...scenario.args);
-  const classNamesDedupeResult = classNamesDedupe(...scenario.args);
-  
-  console.log(`   clsnx output:            "${clsnxResult}"`);
-  console.log(`   classnames output:       "${classNamesResult}"`);
-  console.log(`   classnames/dedupe output: "${classNamesDedupeResult}"`);
-  
-  if (clsnxResult === classNamesDedupeResult) {
-    console.log(`   ✅ clsnx matches classnames/dedupe`);
-  } else {
-    console.log(`   ⚠️  clsnx differs from classnames/dedupe`);
-  }
-  
-  console.log('');
-  
-  const testSuite = new Benchmark.Suite();
-  
-  testSuite
-    .add(`clsnx`, () => {
-      clsnx(...scenario.args);
-    })
-    .add(`classnames`, () => {
-      classNames(...scenario.args);
-    })
-    .add(`classnames/dedupe`, () => {
-      classNamesDedupe(...scenario.args);
-    })
-    .on('cycle', (event) => {
-      console.log(`   ${event.target}`);
-    })
-    .on('complete', function() {
-      const fastest = this.filter('fastest').map('name');
-      const slowest = this.filter('slowest').map('name');
-      
-      console.log(`   🏆 Fastest: ${fastest.join(', ')}`);
-      console.log(`   🐌 Slowest: ${slowest.join(', ')}`);
-      
-      // Calculate relative performance
-      const results = this.slice().sort((a, b) => b.hz - a.hz);
-      const fastestHz = results[0].hz;
-      
-      results.forEach((result, index) => {
-        if (index > 0) {
-          const ratio = (fastestHz / result.hz);
-          console.log(`   📈 ${results[0].name} is ${ratio.toFixed(1)}x faster than ${result.name}`);
-        }
-      });
-      
-      console.log('\n' + '─'.repeat(80) + '\n');
-    })
-    .run({ async: false });
-});
-
-// Memory usage test
-console.log('🧠 Memory Usage Test\n');
-
-function measureMemory(fn, name, iterations = 10000) {
-  if (global.gc) {
-    global.gc();
-  }
-  
-  const startMemory = process.memoryUsage();
-  
-  for (let i = 0; i < iterations; i++) {
-    fn();
-  }
-  
-  if (global.gc) {
-    global.gc();
-  }
-  
-  const endMemory = process.memoryUsage();
-  const heapUsed = (endMemory.heapUsed - startMemory.heapUsed) / 1024 / 1024;
-  
-  console.log(`${name}: ${heapUsed.toFixed(2)} MB heap difference (${iterations} iterations)`);
-  return heapUsed;
+function measure(fn, inputs) {
+  let index = 0;
+  return () => {
+    const output = fn(...inputs[index]);
+    if (++index === inputs.length) index = 0;
+    checksum = (checksum + output.length) | 0;
+  };
 }
 
-const heavyArgs = scenarios.heavyDuplicates.args;
-
-const clsnxMemory = measureMemory(() => clsnx(...heavyArgs), 'clsnx');
-const classNamesMemory = measureMemory(() => classNames(...heavyArgs), 'classnames');
-const classNamesDedupeMemory = measureMemory(() => classNamesDedupe(...heavyArgs), 'classnames/dedupe');
-
-console.log(`\n📊 Memory efficiency:`);
-if (clsnxMemory < classNamesMemory) {
-  console.log(`✅ clsnx uses ${((classNamesMemory - clsnxMemory) / classNamesMemory * 100).toFixed(1)}% less memory than classnames`);
+for (const [name, inputs] of scenarios) {
+  // These fixtures use the shared string/boolean subset of both dedupe APIs.
+  let duplicates = false;
+  for (const args of inputs) {
+    const expected = classNamesDedupe(...args);
+    assert.equal(clsnx(...args), expected, name);
+    if (classNames(...args) !== expected) duplicates = true;
+  }
+  console.log(`\n${name}${duplicates ? ' (classnames keeps duplicates)' : ''}`);
+  const options = { maxTime: 1.5, minSamples: 15 };
+  const suite = new Benchmark.Suite()
+    .add('clsnx', measure(clsnx, inputs), options)
+    .add('classnames', measure(classNames, inputs), options)
+    .add('classnames/dedupe', measure(classNamesDedupe, inputs), options)
+    .on('error', event => { throw event.target.error; })
+    .on('cycle', event => console.log(`  ${event.target}`))
+    .run();
+  console.log(`  clsnx / classnames throughput: ${(suite[0].hz / suite[1].hz).toFixed(2)}x`);
 }
-if (clsnxMemory < classNamesDedupeMemory) {
-  console.log(`✅ clsnx uses ${((classNamesDedupeMemory - clsnxMemory) / classNamesDedupeMemory * 100).toFixed(1)}% less memory than classnames/dedupe`);
-}
+console.log(`\nOutput length checksum: ${checksum}`);
